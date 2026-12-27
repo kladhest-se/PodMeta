@@ -64,3 +64,24 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(results[-1][0],'index44')
         self.assertFalse(self.calls[-1][1]['follow_redirects'])
         self.assertNotIn('Authorization', self.calls[0][1]['headers'])
+
+    def test_publisher_album(self):
+        title = 'Fråga Anders och Måns'
+        cover = 'https://assets.pippa.io/show.jpg'
+        def request(url, **kwargs):
+            if url == cover:
+                return NS(content=b'\xff\xd8image')
+            if url == feed:
+                return NS(content=sample.replace(b'Example',title.encode()).replace(b'<itunes:category',('<itunes:image href="'+cover+'"/><itunes:category').encode()).replace(b'<item>',b'<item><itunes:episode>239</itunes:episode>'))
+            hits = [] if 'Somrig' in url else [dict(collectionId=23,collectionName=title,feedUrl=feed,artworkUrl600='https://is1-ssl.mzstatic.com/bad')]
+            return NS(content=json.dumps({'results':hits}).encode())
+        self.api['HTTP'].Request=request
+        self.api['update'].__globals__['Proxy']=NS(Media=lambda data,sort_order:data)
+        media=NS(title='Somrig Ostsås AB | Acast',artist=title,tracks=[NS(id=1,title='News Today')])
+        results=Results()
+        agent=self.api['PodMetaAlbum']()
+        agent.search(results,media,'sv')
+        record=NS(id=results[0].id,posters={},tracks={1:NS(index=0)})
+        agent.update(record,media,'sv')
+        self.assertEqual((record.title,record.tracks[1].index),(title,239))
+        self.assertIn(cover,record.posters)

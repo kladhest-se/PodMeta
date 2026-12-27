@@ -12,7 +12,7 @@ HOSTS = ('feeds.acast.com', 'feeds.megaphone.fm', 'feeds.simplecast.com',
          'feeds.buzzsprout.com', 'feeds.feedburner.com', 'feeds.libsyn.com',
          'rss.art19.com', 'feeds.omny.fm', 'anchor.fm', 'feeds.transistor.fm',
          'feeds.redcircle.com', 'feeds.captivate.fm', 'sverigesradio.se',
-         'api.sr.se', 'images.acast.com', 'image.simplecastcdn.com',
+         'api.sr.se', 'images.acast.com', 'assets.pippa.io', 'image.simplecastcdn.com',
          'megaphone.imgix.net', 'is1-ssl.mzstatic.com')
 
 
@@ -148,7 +148,10 @@ def lookup(key):
         url = row.get('url')
     else:
         return {}
-    for field, value in rss(url).items():
+    feed = rss(url)
+    if feed.get('image') and feed.get('image') != data.get('image'):
+        data['alternate_image'] = feed['image']
+    for field, value in feed.items():
         if value and (field != 'image' or not data.get('image')):
             data[field] = value
     return data
@@ -157,6 +160,9 @@ def lookup(key):
 def search(results, media, lang, manual, album):
     raw = getattr(media, 'title', '') or getattr(media, 'album', '') or ''
     artist = getattr(media, 'artist', '') or ''
+    if not hasattr(artist, 'strip'):
+        artist = getattr(artist, 'title', '')
+    artist = clean(artist)
     year = re.search(r'(?:^|[ (\-])((?:19|20)\d\d)\)?$', raw) if album else None
     query = clean(raw[:year.start()] if year else raw).strip(' -') or artist
     if not query:
@@ -169,6 +175,13 @@ def search(results, media, lang, manual, album):
                 results.Append(MetadataSearchResult(id=feed_id(url) + suffix, name=row['title'] + suffix, score=100, lang=lang))
                 return
     found = candidates(query, manual)
+    # Some original MP3s put the distributor in the album and the show in artist.
+    if album and not manual and artist and norm(artist) != norm(query):
+        if not [row for row in found if norm(row[1]) == norm(query)]:
+            fallback = candidates(artist)
+            if [row for row in fallback if norm(row[1]) == norm(artist)]:
+                query = artist
+                found = fallback
     exact_sources = set()
     for key, title, author in found:
         if norm(title) == norm(query) and author:
@@ -198,11 +211,15 @@ def update(metadata, media, album):
         metadata.genres.clear()
         for value in data.get('genres') or ['Podcast']:
             metadata.genres.add(value)
-    cover = data.get('image')
-    if trusted(cover) and cover not in metadata.posters:
+    for cover in [data.get('image'), data.get('alternate_image')]:
+        if not trusted(cover) or not hasattr(metadata, 'posters'):
+            continue
+        if cover in metadata.posters:
+            break
         image = fetch(cover, limit=8388608)
         if image and image.startswith((b'\xff\xd8', b'\x89PNG', b'RIFF')):
             metadata.posters[cover] = Proxy.Media(image, sort_order=1)
+            break
     if not album or not hasattr(metadata, 'tracks'):
         return
     # Feed order changes as episodes arrive. Match unique tagged titles only.
@@ -217,6 +234,8 @@ def update(metadata, media, album):
         title, summary, date, number, season = matches[0]
         target = metadata.tracks[track.id]
         target.title = title
+        if number and number.isdigit() and int(number) > 0 and hasattr(target, 'index') and not getattr(target, 'index', None):
+            target.index = int(number)
         if summary and hasattr(target, 'summary'):
             target.summary = summary
         if date and hasattr(target, 'originally_available_at'):
