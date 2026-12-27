@@ -1,0 +1,9 @@
+/data/
+/.env
+*.env
+/tools/
+/dist/
+/podmeta
+__pycache__/
+*.pyc
+.DS_Store

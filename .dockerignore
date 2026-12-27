@@ -1,0 +1,7 @@
+*
+!*.go
+!go.mod
+!Dockerfile
+
+!yt-dlp.asc
+!go.sum

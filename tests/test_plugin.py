@@ -1,0 +1,66 @@
+import json
+import plistlib
+import runpy
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
+from urllib.parse import quote_plus
+from xml.etree import ElementTree
+
+bundle = Path(__file__).resolve().parents[1] / 'PodMeta.bundle' / 'Contents'
+feed = 'https://feeds.acast.com/public/shows/example'
+sample = b'''<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+<title>Example</title><description>Summary</description><itunes:author>Publisher</itunes:author>
+<itunes:category text="News"/><item><title>News today</title><description>Episode</description>
+<pubDate>Tue, 01 Jan 2025 12:00:00 GMT</pubDate></item></channel></rss>'''
+
+
+class Results(list):
+    Append = list.append
+
+
+class PluginTests(unittest.TestCase):
+    def setUp(self):
+        self.prefs = {p['id']:p['default'] for p in json.loads((bundle/'DefaultPrefs.json').read_text())}
+        self.calls = []
+        self.api = runpy.run_path(str(bundle/'Code/__init__.py'), init_globals=dict(
+            Agent=NS(Artist=object,Album=object,TV_Shows=object), Locale=NS(Language=NS(English='en')),
+            HTTP=NS(Request=self.request), XML=NS(ElementFromString=ElementTree.fromstring),
+            Prefs=self.prefs, MetadataSearchResult=NS, Log=NS(Warn=lambda *args:None),
+            String=NS(Quote=lambda s,usePlus:quote_plus(s))))
+
+    def request(self,url,**kwargs):
+        self.calls.append((url,kwargs))
+        if url == feed:
+            return NS(content=sample)
+        if 'podcastindex.org/' in url:
+            return NS(content=b'{"feeds":[{"id":44,"title":"Example"}]}')
+        return NS(content=json.dumps({'results':[dict(collectionId=23,collectionName='Example',feedUrl=feed)]}).encode())
+
+    def test_album(self):
+        self.assertEqual(plistlib.loads((bundle/'Info.plist').read_bytes())['PlexPluginClass'],'Agent')
+        album = self.api['PodMetaAlbum']()
+        media = NS(title='Example - 2025',tracks=[NS(id=1,title='News Today')])
+        results = Results()
+        album.search(results, media, 'sv')
+        self.assertEqual(results[0].id,'apple23-2025')
+        record = NS(id=results[0].id,tracks={1:NS(summary='')},genres=set(),studio='',year=0)
+        album.update(record,media,'sv')
+        self.assertEqual((record.studio,record.summary,record.year),('Publisher','Summary',2025))
+        self.assertEqual(record.tracks[1].summary,'Episode')
+        self.assertIn('News',record.genres)
+
+    def test_artist(self):
+        self.prefs['feeds']=feed
+        results=Results()
+        self.api['PodMetaArtist']().search(results,NS(title='Example'),'en')
+        self.assertTrue(results[0].id.startswith('rss'))
+        self.assertEqual(len(self.calls),1)
+        self.assertFalse(self.api['trusted']('https://feeds.acast.com@127.0.0.1/test'))
+
+    def test_index(self):
+        self.prefs.update(index_key='key',index_secret='test')
+        results=list(self.api['candidates']('Example'))
+        self.assertEqual(results[-1][0],'index44')
+        self.assertFalse(self.calls[-1][1]['follow_redirects'])
+        self.assertNotIn('Authorization', self.calls[0][1]['headers'])

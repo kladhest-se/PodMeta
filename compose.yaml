@@ -1,0 +1,21 @@
+services:
+  podmeta:
+    image: podmeta:local
+    build: .
+    user: "${PODMETA_UID:-10001}:${PODMETA_GID:-10001}"
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:18477:18477"
+    volumes:
+      - "${PODMETA_DATA:-podmeta-data}:/data"
+    environment:
+      PODMETA_MUSIC_PREVIEW: "${PODMETA_MUSIC_PREVIEW:-0}"
+      PODMETA_YTDLP: "${PODMETA_YTDLP:-auto}"
+      YOUTUBE_API_KEY: "${YOUTUBE_API_KEY:-}"
+
+volumes:
+  podmeta-data:

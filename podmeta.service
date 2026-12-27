@@ -1,0 +1,25 @@
+[Unit]
+Description=PodMeta Plex metadata provider
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+SupplementaryGroups=podmeta-tools
+ReadWritePaths=/opt/podmeta/tools
+Environment=PODMETA_TOOLS_DIR=/opt/podmeta/tools
+StateDirectory=podmeta
+StateDirectoryMode=0700
+Environment=PODMETA_YTDLP=auto
+EnvironmentFile=-/etc/podmeta-youtube.env
+ExecStart=/usr/local/bin/podmeta -data /var/lib/podmeta -listen 127.0.0.1:18477
+Restart=on-failure
+RestartSec=10
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

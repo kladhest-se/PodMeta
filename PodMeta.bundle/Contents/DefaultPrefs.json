@@ -1,0 +1,40 @@
+[
+  {
+    "id": "youtube_key",
+    "type": "text",
+    "option": "hidden",
+    "label": "Optional YouTube Data API v3 key for TV Shows",
+    "default": ""
+  },
+  {
+    "id": "country",
+    "type": "text",
+    "label": "Apple Podcasts storefront (two-letter country code)",
+    "default": "SE"
+  },
+  {
+    "id": "feeds",
+    "type": "text",
+    "label": "Trusted public HTTPS RSS feeds, one per line or separated by |",
+    "default": ""
+  },
+  {
+    "id": "hosts",
+    "type": "text",
+    "label": "Extra trusted feed and artwork hosts, separated by commas",
+    "default": ""
+  },
+  {
+    "id": "index_key",
+    "type": "text",
+    "label": "Optional Podcast Index API key",
+    "default": ""
+  },
+  {
+    "id": "index_secret",
+    "type": "text",
+    "option": "hidden",
+    "label": "Optional Podcast Index secret",
+    "default": ""
+  }
+]
