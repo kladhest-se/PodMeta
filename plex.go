@@ -36,7 +36,7 @@ func node(kind, id, title string) obj {
 	return obj{"type": kind, "key": key, "ratingKey": id, "guid": agent + "://" + kind + "/" + id, "title": title}
 }
 func parent(n, p obj, rel string) {
-	for _, k := range []string{"Title", "RatingKey", "Guid", "Type", "Index"} {
+	for _, k := range []string{"Title", "RatingKey", "Guid", "Type", "Index", "Thumb"} {
 		if x, ok := p[strings.ToLower(k[:1])+k[1:]]; ok {
 			n[rel+k] = x
 		}
@@ -49,6 +49,14 @@ func picture(n obj, field, raw string) {
 		for _, host := range []string{"ytimg.com", "ggpht.com", "googleusercontent.com", "mzstatic.com", "acast.com", "simplecastcdn.com", "imgix.net"} {
 			if strings.HasSuffix(u.Hostname(), "."+host) {
 				n[field] = raw
+				kind := "coverPoster"
+				if field == "art" {
+					kind = "background"
+				} else if n["type"] == "episode" {
+					kind = "snapshot"
+				}
+				images, _ := n["Image"].([]obj)
+				n["Image"] = append(images, obj{"type": kind, "url": raw, "alt": n["title"]})
 				return
 			}
 		}
@@ -82,6 +90,8 @@ func build(shows map[string]Show) *catalog {
 			if season == nil {
 				season = node("season", sid, "Season "+y)
 				season["index"] = v.Season
+				picture(season, "thumb", s.Poster)
+				picture(season, "art", s.Art)
 				parent(season, show, "parent")
 				c.nodes[sid] = season
 				c.children[id] = append(c.children[id], season)
@@ -210,15 +220,7 @@ func (c *catalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case "images":
 			field = "Image"
-			kind := "coverPoster"
-			if n["type"] == "episode" {
-				kind = "snapshot"
-			}
-			for k, t := range map[string]string{"thumb": kind, "art": "background"} {
-				if n[k] != nil {
-					rows = append(rows, obj{"type": t, "url": n[k], "alt": n["title"]})
-				}
-			}
+			rows, _ = n["Image"].([]obj)
 		default:
 			http.NotFound(w, r)
 			return
