@@ -24,7 +24,28 @@ def pref(key):
     return (Prefs[key] or '').strip()
 
 
+# Plex's legacy sandbox permits direct field reads but omits reflection builtins.
+def optional(read, default=None):
+    try:
+        return read()
+    except (AttributeError, KeyError):
+        return default
+
+
+def available(read):
+    try:
+        read()
+        return True
+    except (AttributeError, KeyError):
+        return False
+
+
 def clean(value):
+    if value and available(lambda: value.decode) and not available(lambda: value.isdecimal):
+        try:
+            value = value.decode('utf-8', 'replace')
+        except UnicodeError:
+            pass
     return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', value or '')).strip()
 
 
@@ -158,10 +179,10 @@ def lookup(key):
 
 
 def search(results, media, lang, manual, album):
-    raw = getattr(media, 'title', '') or getattr(media, 'album', '') or ''
-    artist = getattr(media, 'artist', '') or ''
-    if not hasattr(artist, 'strip'):
-        artist = getattr(artist, 'title', '')
+    raw = clean(optional(lambda: media.title) or optional(lambda: media.album) or '')
+    artist = optional(lambda: media.artist, '') or ''
+    if not available(lambda: artist.strip):
+        artist = optional(lambda: artist.title, '')
     artist = clean(artist)
     year = re.search(r'(?:^|[ (\-])((?:19|20)\d\d)\)?$', raw) if album else None
     query = clean(raw[:year.start()] if year else raw).strip(' -') or artist
@@ -203,16 +224,16 @@ def update(metadata, media, album):
     metadata.title = data['title'] + (' - ' + year if year else '')
     if data.get('summary'):
         metadata.summary = clean(data['summary'])
-    if data.get('publisher') and album and hasattr(metadata, 'studio'):
+    if data.get('publisher') and album and available(lambda: metadata.studio):
         metadata.studio = data['publisher']
-    if year and year.isdigit() and hasattr(metadata, 'year'):
+    if year and year.isdigit() and available(lambda: metadata.year):
         metadata.year = int(year)
-    if hasattr(metadata, 'genres'):
+    if available(lambda: metadata.genres):
         metadata.genres.clear()
         for value in data.get('genres') or ['Podcast']:
             metadata.genres.add(value)
     for cover in [data.get('image'), data.get('alternate_image')]:
-        if not trusted(cover) or not hasattr(metadata, 'posters'):
+        if not trusted(cover) or not available(lambda: metadata.posters):
             continue
         if cover in metadata.posters:
             break
@@ -220,25 +241,25 @@ def update(metadata, media, album):
         if image and image.startswith((b'\xff\xd8', b'\x89PNG', b'RIFF')):
             metadata.posters[cover] = Proxy.Media(image, sort_order=1)
             break
-    if not album or not hasattr(metadata, 'tracks'):
+    if not album or not available(lambda: metadata.tracks):
         return
     # Feed order changes as episodes arrive. Match unique tagged titles only.
     by_title = {}
     for episode in data.get('episodes', []):
         if not year or not episode[2] or year in episode[2]:
             by_title.setdefault(norm(episode[0]), []).append(episode)
-    for track in getattr(media, 'tracks', []) or []:
-        matches = by_title.get(norm(getattr(track, 'title', '')), [])
-        if len(matches) != 1 or not getattr(track, 'id', None):
+    for track in optional(lambda: media.tracks, []) or []:
+        matches = by_title.get(norm(optional(lambda: track.title, '')), [])
+        if len(matches) != 1 or not optional(lambda: track.id, None):
             continue
         title, summary, date, number, season = matches[0]
         target = metadata.tracks[track.id]
         target.title = title
-        if number and number.isdigit() and int(number) > 0 and hasattr(target, 'index') and not getattr(target, 'index', None):
+        if number and number.isdigit() and int(number) > 0 and available(lambda: target.index) and not optional(lambda: target.index, None):
             target.index = int(number)
-        if summary and hasattr(target, 'summary'):
+        if summary and available(lambda: target.summary):
             target.summary = summary
-        if date and hasattr(target, 'originally_available_at'):
+        if date and available(lambda: target.originally_available_at):
             try:
                 target.originally_available_at = Datetime.ParseDate(date).date()
             except Exception:
@@ -279,19 +300,19 @@ BRACKET = re.compile(r'\[([a-zA-Z0-9_-]+)\]')
 
 
 def tv_name(media):
-    return clean(getattr(media, 'show', None) or getattr(media, 'title', None) or '')
+    return clean(optional(lambda: media.show, None) or optional(lambda: media.title, None) or '')
 
 
 def tv_files(media):
     entries = []
-    seasons = getattr(media, 'seasons', {}) or {}
+    seasons = optional(lambda: media.seasons, {}) or {}
     for season in seasons:
         episodes = seasons[season].episodes
         for number in episodes:
             episode = episodes[number]
-            for item in getattr(episode, 'items', []) or []:
-                for part in getattr(item, 'parts', []) or []:
-                    path = getattr(part, 'file', '') or ''
+            for item in optional(lambda: episode.items, []) or []:
+                for part in optional(lambda: item.parts, []) or []:
+                    path = optional(lambda: part.file, '') or ''
                     if path:
                         entries.append((season, number, path.replace('\\', '/')))
     return entries
@@ -390,7 +411,7 @@ def tv_episode(target, row, vid):
             target.originally_available_at = Datetime.ParseDate(row['publishedAt']).date()
         except Exception:
             pass
-    if hasattr(target, 'thumbs'):
+    if available(lambda: target.thumbs):
         if not row.get('thumbnails') and vid:
             row['thumbnails'] = {'high':{'url':'https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg'}}
         yt_image(row, target.thumbs)
@@ -423,7 +444,7 @@ def tv_update(metadata, media):
         metadata.summary = show['description']
     if show.get('channelTitle'):
         metadata.studio = show['channelTitle']
-    if hasattr(metadata, 'posters'):
+    if available(lambda: metadata.posters):
         yt_image(show, metadata.posters)
     for position, vid in videos.items():
         row = rows.get(vid)

@@ -85,3 +85,15 @@ class PluginTests(unittest.TestCase):
         agent.update(record,media,'sv')
         self.assertEqual((record.title,record.tracks[1].index),(title,239))
         self.assertIn(cover,record.posters)
+
+    def test_plex_album_without_title(self):
+        title = 'Fråga Anders och Måns'
+        def request(url, **kwargs):
+            self.assertIn('Fr%C3%A5ga+Anders+och+M%C3%A5ns', url)
+            return NS(content=json.dumps({'results':[dict(collectionId=1560886589, collectionName=title)]}).encode())
+        self.api['HTTP'].Request = request
+        for album in [title, title.encode('utf-8')]:
+            results = Results()
+            media = NS(title=None, album=album, artist='Somrig Ostsås AB | Acast'.encode('utf-8'))
+            self.api['PodMetaAlbum']().search(results, media, 'sv')
+            self.assertEqual(results[0].id, 'apple1560886589')
