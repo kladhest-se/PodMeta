@@ -40,6 +40,12 @@ class Video(unittest.TestCase):
             return NS(content=b'<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Example</title><item><title>RSS</title><itunes:episode>1</itunes:episode></item></channel></rss>')
         return NS(content=b'<feed xmlns="http://www.w3.org/2005/Atom"><title>My playlist</title></feed>')
 
+    def test_start(self):
+        messages = []
+        self.api['Log'].Debug = messages.append
+        self.api['Start']()
+        self.assertEqual(messages, ['PodMeta legacy agent initialized'])
+
     def test_keyless(self):
         self.assertEqual(plistlib.loads((bundle/'Info.plist').read_bytes())['PlexPluginClass'],'Agent')
         results=Results()

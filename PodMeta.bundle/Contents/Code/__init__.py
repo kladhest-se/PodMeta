@@ -16,6 +16,10 @@ HOSTS = ('feeds.acast.com', 'feeds.megaphone.fm', 'feeds.simplecast.com',
          'megaphone.imgix.net', 'is1-ssl.mzstatic.com')
 
 
+def Start():
+    Log.Debug('PodMeta legacy agent initialized')
+
+
 def pref(key):
     return (Prefs[key] or '').strip()
 
