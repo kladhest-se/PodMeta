@@ -92,6 +92,9 @@ class PluginTests(unittest.TestCase):
             self.assertIn('Fr%C3%A5ga+Anders+och+M%C3%A5ns', url)
             return NS(content=json.dumps({'results':[dict(collectionId=1560886589, collectionName=title)]}).encode())
         self.api['HTTP'].Request = request
+        # Legacy Plex quotes Unicode code points directly (å becomes %E5).
+        self.api['String'].Quote = lambda s,usePlus: quote_plus(
+            s.encode('latin-1') if isinstance(s, str) else s)
         for album in [title, title.encode('utf-8')]:
             results = Results()
             media = NS(title=None, album=album, artist='Somrig Ostsås AB | Acast'.encode('utf-8'))

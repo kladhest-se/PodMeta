@@ -140,7 +140,7 @@ def candidates(query, include_feeds=True):
         row = rss(url)
         if row.get('title'):
             entries.append((feed_id(url), row['title'], row.get('publisher')))
-    term = String.Quote(query, usePlus=True)
+    term = String.Quote(query.encode('utf-8'), usePlus=True)
     for row in directory('search?entity=podcast&media=podcast&limit=12&term=' + term).get('results', []):
         if row.get('collectionId') and row.get('collectionName'):
             entries.append(('apple%s' % row['collectionId'], row['collectionName'], row.get('artistName')))
