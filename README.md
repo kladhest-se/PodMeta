@@ -162,7 +162,47 @@ Health reports the configured mode, not key validity. Do not put keys in URLs, G
 
 ## Plex setup
 
-Register `http://127.0.0.1:18477/tv` under Settings → Metadata Agents → Add Provider, create an agent with PodMeta as primary, and select it for a test TV Shows library. For container networking see the Compose instructions above. The dashboard at `http://127.0.0.1:18477/` starts empty and fills on successful matches. The HTTP service is unauthenticated. Keep it private and do not expose it to the internet.
+Plex lists **providers** and **agents** separately. Registering a provider makes it available when creating an agent. The library's **Agent** menu shows the saved agent name.
+
+### 1. Register the provider
+
+In Plex Web, select your server and open **Settings → Metadata Agents**. Under **Metadata Providers**, click **+ Add Provider**, paste the URL below and save. If **PodMeta** is already listed, skip to step 2.
+
+```text
+http://127.0.0.1:18477/tv
+```
+
+This URL assumes Plex can reach the service on its own loopback interface. For separate containers, see [Docker Compose](#docker-compose). Keep the unauthenticated service private.
+
+### 2. Create the agent
+
+Scroll below **Metadata Providers** to **Metadata Agents** and click **+ Add Agent**. In the **Create Metadata Agent** dialog, enter these settings.
+
+| Field | Value |
+| --- | --- |
+| Title | PodMeta |
+| Primary metadata provider | PodMeta |
+| Additional Providers | Plex Local Media (optional, for local artwork and assets) |
+
+1. Under **Additional Providers**, select **Plex Local Media** at the bottom of the dropdown. Leave **Plex Personal Media**, **Plex Series** and **Plex NFO Series** unselected.
+2. Click the **+** button to the right of the dropdown. Confirm **Plex Local Media** appears in the list of added providers.
+3. Click **Save** and verify that **PodMeta** appears under **Metadata Agents**. Refresh Plex Web before reopening the library dialog.
+
+If you run both CreatorMeta and PodMeta, create a separate agent for each. Each agent should use its own provider for matching.
+
+### 3. Assign the agent to Video Podcasts
+
+1. Click **Add Library → TV Programmes** and name the library **Video Podcasts**.
+2. Under **Add folders**, select the directory containing your video podcasts (for example, `media-video-podcast`).
+3. In **Advanced**, choose **Plex TV Series** as the scanner and **PodMeta** as the agent. Save the library.
+
+If **PodMeta** is missing from the dropdown, confirm it appears in the **Metadata Agents** list below **Metadata Providers**. Refresh Plex Web and reopen the library dialog after saving the agent.
+
+For **Audio Podcasts**, create a separate **Music** library pointing to your audio folder (for example, `media-audio-podcast`). Use **Plex Music Scanner** and **PodMeta Agent** where available. See [legacy audio setup](#audio-podcasts-with-the-legacy-plex-plugin). Leave the experimental Music HTTP adapter disabled for normal use.
+
+### Verify matching
+
+Scan a test series and check its episode titles and artwork in Plex. The dashboard at `http://127.0.0.1:18477/` shows cached matches. A fresh installation starts empty.
 
 For reliable identification include a bracketed YouTube video ID in the filename and, when possible, a channel or playlist ID in the series folder. Example with a synthetic video ID
 

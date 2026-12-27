@@ -110,17 +110,19 @@ def feed_id(url):
 
 
 def candidates(query, include_feeds=True):
+    entries = []
     for url in (configured() if include_feeds else []):
         row = rss(url)
         if row.get('title'):
-            yield feed_id(url), row['title'], row.get('publisher')
+            entries.append((feed_id(url), row['title'], row.get('publisher')))
     term = String.Quote(query, usePlus=True)
     for row in directory('search?entity=podcast&media=podcast&limit=12&term=' + term).get('results', []):
         if row.get('collectionId') and row.get('collectionName'):
-            yield 'apple%s' % row['collectionId'], row['collectionName'], row.get('artistName')
+            entries.append(('apple%s' % row['collectionId'], row['collectionName'], row.get('artistName')))
     for row in directory('search/byterm?max=12&q=' + term, True).get('feeds', []):
         if row.get('id') and row.get('title'):
-            yield 'index%s' % row['id'], row['title'], row.get('author')
+            entries.append(('index%s' % row['id'], row['title'], row.get('author')))
+    return entries
 
 
 def lookup(key):
@@ -162,9 +164,11 @@ def search(results, media, lang, manual, album):
             if norm(row.get('title')) == norm(query):
                 results.Append(MetadataSearchResult(id=feed_id(url) + suffix, name=row['title'] + suffix, score=100, lang=lang))
                 return
-    found = list(candidates(query, manual))
-    exact_sources = set(norm(author) for _, title, author in found
-                        if norm(title) == norm(query) and author)
+    found = candidates(query, manual)
+    exact_sources = set()
+    for key, title, author in found:
+        if norm(title) == norm(query) and author:
+            exact_sources.add(norm(author))
     for key, title, author in found:
         exact = norm(title) == norm(query)
         if not exact and not manual:
@@ -256,6 +260,7 @@ def tv_name(media):
 
 
 def tv_files(media):
+    entries = []
     seasons = getattr(media, 'seasons', {}) or {}
     for season in seasons:
         episodes = seasons[season].episodes
@@ -265,7 +270,8 @@ def tv_files(media):
                 for part in getattr(item, 'parts', []) or []:
                     path = getattr(part, 'file', '') or ''
                     if path:
-                        yield season, number, path.replace('\\', '/')
+                        entries.append((season, number, path.replace('\\', '/')))
+    return entries
 
 
 def tv_identity(media):
@@ -302,8 +308,11 @@ def yt_items(endpoint, ids):
     result = yt_json('https://www.googleapis.com/youtube/v3/' + endpoint +
                      '?part=snippet&maxResults=50&id=' + ','.join(ids),
                      {'X-Goog-Api-Key':key})
-    return dict((row['id'], row['snippet']) for row in result.get('items', [])
-                if row.get('id') in ids and row.get('snippet'))
+    snippets = {}
+    for row in result.get('items', []):
+        if row.get('id') in ids and row.get('snippet'):
+            snippets[row['id']] = row['snippet']
+    return snippets
 
 
 def yt_feed(source):
