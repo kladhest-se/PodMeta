@@ -285,12 +285,18 @@ func (s *service) resolve(ctx context.Context, q match) []obj {
 				return nil
 			}
 			source = s.youtube.search(ctx, title)
+			if source == "" && s.youtube.key == "" {
+				source = s.exactChannel(ctx, title)
+			}
 		}
 		if source == "" {
 			return prior()
 		}
 		old = s.state.Shows[source]
 		show = s.youtube.series(ctx, source, true)
+		if show.Title == "" {
+			show = s.seriesArt(ctx, source)
+		}
 		if show.Title == "" {
 			return prior()
 		}
@@ -305,15 +311,8 @@ func (s *service) resolve(ctx context.Context, q match) []obj {
 	}
 	s.state.Shows[next.ID] = next
 	s.state.Updated[mode+next.ID+"/"+id] = time.Now()
-	raw, e := json.Marshal(s.state)
-	if e == nil {
-		e = atomicFile(s.file, raw)
-	}
-	c = build(s.state.Shows)
-	if e != nil {
-		c.status = "Cannot save metadata cache"
-	}
-	s.current.Store(c)
+	s.publish()
+	c = s.current.Load()
 	delete(s.misses, miss)
 	key = keyFor(q, next, id)
 	old = next
@@ -355,8 +354,39 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
 		rows := s.resolve(ctx, q)
+		if len(rows) == 1 {
+			row := rows[0]
+			key, _ := row["ratingKey"].(string)
+			parent := key
+			if q.Type == 4 {
+				parent, _ = row["grandparentRatingKey"].(string)
+			} else if q.Type == 3 {
+				parent, _ = row["parentRatingKey"].(string)
+			}
+			s.repairArt(ctx, parent)
+			if updated := s.current.Load().nodes[key]; updated != nil {
+				rows = []obj{updated}
+			}
+		}
 		s.current.Load().respond(w, rows, "Metadata", q.IncludeChildren == 1 || r.URL.Query().Get("includeChildren") == "1")
 	default:
-		c.ServeHTTP(w, r)
+		path := strings.TrimPrefix(r.URL.Path, "/tv")
+		if strings.HasPrefix(path, prefix+"show_") {
+			key, _, _ := strings.Cut(strings.TrimPrefix(path, prefix), "/")
+			s.repairArt(r.Context(), key)
+		}
+		s.current.Load().ServeHTTP(w, r)
 	}
+}
+
+func (s *service) publish() {
+	raw, e := json.Marshal(s.state)
+	if e == nil {
+		e = atomicFile(s.file, raw)
+	}
+	c := build(s.state.Shows)
+	if e != nil {
+		c.status = "Cannot save metadata cache"
+	}
+	s.current.Store(c)
 }
