@@ -50,6 +50,25 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(record.tracks[1].summary,'Episode')
         self.assertIn('News',record.genres)
 
+    def test_mixed_tracks(self):
+        for tracks in (['key', NS(title=42), NS(id=1,title='News Today')],
+                       {'key': NS(id=1,title='News Today')}):
+            record = NS(id='apple23-2025', tracks={1:NS(summary='')})
+            self.api['PodMetaAlbum']().update(record, NS(tracks=tracks), 'en')
+            self.assertEqual(record.tracks[1].summary, 'Episode')
+
+    def test_shared_artist_does_not_inherit_album(self):
+        media = NS(title=None, artist='[Unknown Artist]', album='Example')
+        results = Results()
+        self.api['PodMetaArtist']().search(results, media, 'en')
+        self.assertEqual(self.calls, [])
+        self.api['PodMetaAlbum']().search(results, media, 'en')
+        self.assertEqual(results[0].id, 'apple23')
+        media.artist = 'Publisher'
+        results = Results()
+        self.api['PodMetaArtist']().search(results, media, 'en')
+        self.assertEqual(results, [])
+
     def test_artist(self):
         self.prefs['feeds']=feed
         results=Results()

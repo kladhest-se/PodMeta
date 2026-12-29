@@ -179,11 +179,22 @@ def lookup(key):
 
 
 def search(results, media, lang, manual, album):
-    raw = clean(optional(lambda: media.title) or optional(lambda: media.album) or '')
+    raw = clean(optional(lambda: media.title) or '')
     artist = optional(lambda: media.artist, '') or ''
     if not available(lambda: artist.strip):
         artist = optional(lambda: artist.title, '')
     artist = clean(artist)
+    # Plex can send a single album as context for a shared artist.
+    # Never use that album to name the whole artist automatically.
+    if album or manual:
+        raw = raw or clean(optional(lambda: media.album) or '')
+    if not manual:
+        if norm(artist) in ('unknown artist', 'various artists', 'unknown'):
+            artist = ''
+        if norm(raw) in ('unknown artist', 'unknown album', 'various artists', 'unknown'):
+            return
+        if not album and artist:
+            raw = artist
     year = re.search(r'(?:^|[ (\-])((?:19|20)\d\d)\)?$', raw) if album else None
     query = clean(raw[:year.start()] if year else raw).strip(' -') or artist
     if not query:
@@ -248,8 +259,16 @@ def update(metadata, media, album):
     for episode in data.get('episodes', []):
         if not year or not episode[2] or year in episode[2]:
             by_title.setdefault(norm(episode[0]), []).append(episode)
-    for track in optional(lambda: media.tracks, []) or []:
-        matches = by_title.get(norm(optional(lambda: track.title, '')), [])
+    tracks = optional(lambda: media.tracks, []) or []
+    # Mapping iteration yields keys whose .title may be a string method.
+    for track in optional(lambda: tracks.values(), tracks):
+        track_title = optional(lambda: track.title)
+        if not available(lambda: track_title.strip):
+            continue
+        title_key = norm(track_title)
+        if not title_key:
+            continue
+        matches = by_title.get(title_key, [])
         if len(matches) != 1 or not optional(lambda: track.id, None):
             continue
         title, summary, date, number, season = matches[0]
