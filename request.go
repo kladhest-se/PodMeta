@@ -21,15 +21,18 @@ type stored struct {
 	Updated map[string]time.Time
 }
 type service struct {
-	music     *musicPreview
-	feeds     map[string]string
-	extractor string
-	youtube   youtubeClient
-	file      string
-	state     stored
-	current   atomic.Pointer[catalog]
-	mu        sync.Mutex
-	misses    map[string]time.Time
+	downloadKeys    map[string]bool
+	downloadVideos  map[string]string
+	downloadAliases map[string]string
+	music           *musicPreview
+	feeds           map[string]string
+	extractor       string
+	youtube         youtubeClient
+	file            string
+	state           stored
+	current         atomic.Pointer[catalog]
+	mu              sync.Mutex
+	misses          map[string]time.Time
 }
 
 func openService(dir, key string) (*service, error) {
@@ -148,6 +151,12 @@ func (s *service) resolve(ctx context.Context, q match) []obj {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c = s.current.Load()
+	if source == "" && title == "" {
+		source = s.downloadVideos[id]
+	}
+	if alias := s.downloadAliases[source]; alias != "" {
+		source = alias
+	}
 	if source == "" {
 		for k, v := range s.state.Shows {
 			if strings.HasPrefix(k, "rss_") && id != "" {
@@ -206,6 +215,9 @@ func (s *service) resolve(ctx context.Context, q match) []obj {
 	}
 	stamp := mode + source + "/" + id
 	if ctx.Err() != nil {
+		return prior()
+	}
+	if s.downloadKeys[key] && c.nodes[key] != nil && (q.Type != 2 || old.Poster != "" && old.Summary != "") {
 		return prior()
 	}
 	if old.ID != "" && time.Since(s.state.Updated[stamp]) < 24*time.Hour {

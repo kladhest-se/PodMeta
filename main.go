@@ -38,6 +38,7 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
+	service.watchDownloads()
 	if mode := os.Getenv("PODMETA_YTDLP"); runtime.GOOS == "linux" && (mode == "" || mode == "auto") {
 		service.startUpdates(*dir)
 	}
